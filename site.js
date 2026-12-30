@@ -153,25 +153,29 @@
       `<text class="ax" transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">Right in both work and personal life (%)</text>` +
       `<ellipse class="cl" cx="${cx}" cy="${cy}" rx="${(Math.max(...xs) - Math.min(...xs)) / 2 + 16}" ry="${(Math.max(...ys) - Math.min(...ys)) / 2 + 14}"/>` +
       others.map((q) => `<circle class="${q.c === "No Memory" ? "d ref" : "d"}" cx="${sx(q.x)}" cy="${sy(q.y)}" r="5"><title>${esc(q.c)}: ${fmt(q.x, 1)}, ${fmt(q.y, 1)}</title></circle>`).join("") +
-      `<text class="lb" x="${cx}" y="${cy - 26}" text-anchor="middle">Mem0, MemOS, Simple RAG, No Memory</text>` +
+      `<text class="lb" x="${cx}" y="${cy - 26}" text-anchor="middle">Mem0, MemOS, RAG, No Memory</text>` +
       `<circle class="d top" cx="${sx(fm.x)}" cy="${sy(fm.y)}" r="8"><title>File memory: ${fmt(fm.x, 1)}, ${fmt(fm.y, 1)}</title></circle>` +
       `<text class="lb top" x="${sx(fm.x) - 14}" y="${sy(fm.y) + 5}" text-anchor="end">File memory</text></svg>` +
       `<figcaption>Scores for following preference changes over time and for telling work and personal apart; higher is better. File memory does well on changes over time but drops on context differences.</figcaption>`;
     growBars($("#find-oracle"));
+    // finding 4: PSA per dimension, the mean of the four memory systems; what the reply says, then what the agent does
+    $("#dim-bars").innerHTML = [["What it says", ["Expression Style", "Disclosure"], true], ["What it does", ["Initiative & Autonomy", "Information Flow"], false]]
+      .map(([title, dims, top]) => `<p class="dim-group">${title}</p>` + dims.map((d) => hbar(d, lb.dimension_psa_mean[d], m, { top })).join("")).join("");
+    growBars($("#find-dims"));
   }
 
   function initRecall() {
     // data_analysis/results/formal_0925/h1_h4/summary.md, category counts per memory (112 sampled final probes each,
-    // "cannot judge" left out of the denominator): applicable preference, rule for another setting only, past events
+    // "cannot judge" left out of the denominator): preference in the right context, preference with the context mixed up, past events
     // only, nothing relevant
-    const rows = [["File memory", 60, 8, 20, 23], ["Mem0", 1, 1, 66, 44], ["MemOS", 3, 0, 62, 47], ["Simple RAG", 3, 1, 80, 26]];
+    const rows = [["File memory", 44, 24, 20, 23], ["Mem0", 1, 1, 66, 44], ["MemOS", 3, 0, 62, 47], ["RAG", 3, 1, 80, 26]];
     $("#recall-stacks").innerHTML = rows.map(([name, pref, other, events, none]) => {
       const tot = pref + other + events + none, w = (v) => `${(v / tot) * 100}%`, pc = (v) => `${Math.round((v / tot) * 100)}%`;
       return `<div class="stack-row${name === "File memory" ? " top" : ""}"><b>${esc(name)}</b>` +
-        `<span class="stack" role="img" aria-label="${esc(name)}: applicable preference ${pc(pref)}, past events only ${pc(events)}">` +
+        `<span class="stack" role="img" aria-label="${esc(name)}: preference ${pc(pref + other)}, of which ${pc(other)} mix up the context, past events only ${pc(events)}">` +
         `<span class="k-pref" style="width:${w(pref)}"></span><span class="k-rest" style="width:${w(other)}"></span>` +
         `<span class="k-event" style="width:${w(events)}"></span></span>` +
-        `<span class="stack-v"><b>${pc(pref)}</b> preference</span><span class="stack-v">${pc(events)} past events</span></div>`;
+        `<span class="stack-v"><b>${pc(pref + other)}</b> preference</span><span class="stack-v">${pc(events)} past events</span></div>`;
     }).join("");
   }
 
@@ -280,12 +284,15 @@
     const noEx = Object.keys(lb.metrics).filter((mk) => !mex.metrics[mk]?.text || !mex.metrics[mk]?.calc);
     if (noEx.length) throw new Error(`metric_examples.json: no example for ${noEx.join(", ")}`);
     const views = ["Overall", ...lb.dimensions];
-    // "By user": one column per user (the mean of that user's four backbone cells), one metric at a time; it is
+    // "By user": one column per user (the mean of that user's eight backbone cells), one metric at a time; it is
     // opened by leaderboard.html#by-user (the Demo pages link there)
     const BY_USER = "By user";
     for (const c of [...lb.memory_systems, ...lb.reference_conditions]) for (const mk of lb.by_user_metrics) for (const u of USERS) {
       if (typeof lb.by_user[c]?.[mk]?.[`User ${u.id}`] !== "number") throw new Error(`leaderboard.json: by_user["${c}"].${mk} has no User ${u.id}`);
     }
+    for (const m of lb.models) if (!lb.model_info[m]?.logo || !lb.model_info[m]?.company) throw new Error(`leaderboard.json: model_info has no logo or company for ${m}`);
+    const modelTag = (m) => `<span class="mtag"><img src="${esc(lb.model_info[m].logo)}" alt="${esc(lb.model_info[m].company)}" title="${esc(lb.model_info[m].company)}">${esc(m)}</span>`;
+    const tagOf = (key) => { const [c, m] = key.split("|"); return m ? `<span>${esc(c)} ·</span>${modelTag(m)}` : esc(c); };
     const st = {
       view: location.hash === "#by-user" ? BY_USER : [...views, BY_USER].includes(store.get("lb.view")) ? store.get("lb.view") : "Overall",
       metric: "PSA",
@@ -335,7 +342,7 @@
         metrics.map((mk) => cell(e[mk].mean, mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
       if (expanded) {
         lb.models.forEach((m) => {
-          h += `<tr class="model ${cls}"><td class="pin-col">${pinBtn(keyOf(c, m))}</td><td class="name">${esc(m)}</td>` +
+          h += `<tr class="model ${cls}"><td class="pin-col">${pinBtn(keyOf(c, m))}</td><td class="name">${modelTag(m)}</td>` +
             metrics.map((mk) => cell(e[mk].models[m], mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
         });
       }
@@ -352,7 +359,7 @@
         return `<div><h4>${mk}</h4>` + pins.map((k) => {
           const v = valueOf(k, mk);
           const ref = lb.reference_conditions.includes(k.split("|")[0]) ? " ref" : "";
-          return `<div class="cbar${ref}"><span class="lbl">${esc(labelOf(k))}</span><span class="track"><span class="fill" style="width:${pct(v, m)}%"></span></span><span class="v">${fmt(v, m.decimals)}</span></div>`;
+          return `<div class="cbar${ref}"><span class="lbl">${tagOf(k)}</span><span class="track"><span class="fill" style="width:${pct(v, m)}%"></span></span><span class="v">${fmt(v, m.decimals)}</span></div>`;
         }).join("") + `</div>`;
       }).join("");
     }

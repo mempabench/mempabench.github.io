@@ -913,7 +913,7 @@
       else if (!tlPop.hidden) closePop();
     });
 
-    // ----- how each memory did with this user: PSA per memory system, the mean of the user's four backbone cells
+    // ----- how each memory did with this user: PSA per memory system, the mean of the user's eight backbone cells
     // (leaderboard.json by_user); the best memory system is drawn in the user's colour -----
     function renderMemCard(lb) {
       const m = lb.metrics.PSA;
@@ -926,7 +926,7 @@
         `<span class="fill" style="width:${((v(c) - m.min) / (m.max - m.min)) * 100}%"></span></span><span class="val">${v(c).toFixed(m.decimals)}</span></div>`;
       const order = [...lb.memory_systems].sort((a, b) => v(b) - v(a));
       $("#mem-card").innerHTML = `<div class="mem-head"><h3 id="mem-title">How each memory did with ${name}</h3>` +
-        `<p>${esc(m.name)} (PSA, %), averaged over the four PA backbones.</p><a class="tl-link" href="leaderboard.html#by-user">All four users on the leaderboard</a></div>` +
+        `<p>${esc(m.name)} (PSA, %), averaged over the eight PA backbones.</p><a class="tl-link" href="leaderboard.html#by-user">All four users on the leaderboard</a></div>` +
         `<div class="hbars">${order.map((c, i) => bar(c, i === 0 ? " top" : "")).join("")}</div>` +
         `<div class="hbars">${lb.reference_conditions.map((c) => bar(c, " ref")).join("")}</div>`;
     }

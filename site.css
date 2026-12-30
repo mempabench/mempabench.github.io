@@ -867,7 +867,7 @@ p { margin: 0; }
 .stack-row > b { color: var(--ink); }
 .stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--bg-deep); }
 .stack .k-pref { background: var(--accent-edge); }
-.stack .k-rest { background: var(--bg-deep); }
+.stack .k-rest { background: color-mix(in srgb, var(--accent-edge) 45%, var(--bg)); }
 .stack .k-event { background: color-mix(in srgb, var(--ink) 18%, var(--bg)); }
 .stack-v { font-size: 13.5px; white-space: nowrap; }
 .stack-v b { font: 600 15px var(--font-mono); color: var(--ink-soft); }
@@ -949,3 +949,14 @@ summary.case-head:hover::after, summary.case-head:focus-visible::after { color: 
 }
 /* an event in the Demo chat: what arrives when nobody has asked anything */
 .ev { align-self: center; max-width: 92%; padding: 8px 12px; border-radius: 12px; background: var(--paper); border: 1px dashed var(--line-strong); font-size: 13.5px; color: var(--ink-soft); animation: pop .4s cubic-bezier(.2, .9, .3, 1.2); }
+
+/* a model: its company's logo and its name */
+.mtag { display: inline-flex; align-items: center; gap: 8px; }
+.cbar .lbl { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; }
+.cbar .mtag { gap: 5px; }
+.cbar .mtag img { width: 15px; height: 15px; }
+.mtag img { flex: none; width: 18px; height: 18px; object-fit: contain; }
+
+/* finding 4: the two groups of dimensions */
+.dim-group { margin: 12px 0 2px; font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.dim-bars .hbar .name { white-space: normal; }
