@@ -18,8 +18,10 @@
   <section class="lb-head">
     <h1>Leaderboard</h1>
     <p class="lead" id="lb-lead">Four memory systems on User A&ndash;D, each run with eight PA backbones. A row averages its backbones; open it to see each one.</p>
+    <p class="lead" id="bm-lead" hidden>Eight PA backbones on User A&ndash;D. A row averages the four memory systems; open it to see each one.</p>
     <p class="lead" id="bu-lead" hidden>Each memory system's score with each user, averaged over the eight PA backbones; the best memory system in each column is highlighted.</p>
     <div class="lb-controls">
+      <div class="seg rank-seg" id="rank-seg" role="group" aria-label="Rank by"><button type="button" data-r="memory">Rank by memory</button><button type="button" data-r="model">Rank by model</button></div>
       <div class="seg" id="view-seg" role="group" aria-label="Breakdown"></div>
       <div class="seg" id="bu-metric-seg" role="group" aria-label="Metric" hidden></div>
     </div>

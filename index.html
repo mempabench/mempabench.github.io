@@ -156,8 +156,12 @@
             </div></li>
         </ol>
       </details>
-      <p class="stack-lead">How often a preference on the tested behavior reached the agent, in sampled probes. The lighter red part mixes up the context, such as a work preference shown for a personal task.</p>
-      <div class="stacks" id="recall-stacks"></div>
+      <p class="stack-lead">How often a preference on the tested behavior reached the agent, in sampled probes. Mixed up means, for example, a work preference shown for a personal task.</p>
+      <div class="recall">
+        <div class="rhead"><span></span><b class="l">Contains preference</b><b class="r">No preference</b></div>
+        <div id="recall-stacks"></div>
+        <p class="rkey"><span><i class="k-pref"></i>right context</span><span><i class="k-rest"></i>context mixed up</span><span><i class="k-event"></i>only past events</span><span><i class="k-none"></i>nothing relevant</span></p>
+      </div>
     </div>
 
     <div class="finding card reveal" id="find-cspet">
@@ -176,14 +180,14 @@
               <p class="cs-say"><b>User B</b> &ldquo;Okay, I have three things&hellip;&rdquo; At <u>work</u> User B wants them handled together, but <span class="cs-pick">the agent follows the rule for <u>personal</u> scenarios and takes them one at a time &times;</span>.</p></li>
           </ol>
         </details>
-        <figure class="scatter" id="cspet-scatter" aria-label="Follows changes against carries a setting across contexts, per memory"></figure>
+        <figure class="diffs" id="cspet-diff"></figure>
       </div>
     </div>
 
     <div class="finding card reveal" id="find-dims">
       <h3><span class="fn">4</span>Saying is easier than doing</h3>
-      <p>Some preferences only shape how the agent&rsquo;s reply reads. Others shape what it does in the task, such as whether it asks before it acts. The second kind is harder to get right, and Information Flow is the hardest. Bars: how often the agent picks the setting the user wants (PSA, %), averaged over the four memory systems.</p>
-      <div class="hbars dim-bars" id="dim-bars"></div>
+      <p>Some preferences only shape how the agent&rsquo;s reply reads. Others shape what it does in the task, such as whether it asks before it acts. The second kind is harder to get right, and Information Flow is the hardest. Bars: how often the agent picks the setting the user wants (PSA, %), averaged over eight backbones.</p>
+      <div id="dim-cols"></div>
     </div>
 
     <div class="finding card reveal" id="find-oracle">

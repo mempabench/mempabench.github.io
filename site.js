@@ -114,10 +114,14 @@
     render("many");
   }
 
+  // one colour per memory, as in the paper's figures: [fill, edge]
+  const MEM_COLOR = { "File memory": ["#DDC3B8", "#b0705a"], RAG: ["#F7E1BC", "#dba23f"], Mem0: ["#C2CCB7", "#8a9c77"], MemOS: ["#B8C1D6", "#7083b0"], "No Memory": ["#E4E4E4", "#8a8a8a"], Oracle: ["#d6d1c8", "#8a8a8a"] };
+  const memStyle = (c) => { if (!MEM_COLOR[c]) throw new Error(`no colour for memory "${c}"`); return `style="--mf:${MEM_COLOR[c][0]};--me:${MEM_COLOR[c][1]}"`; };
+
   function hbar(name, value, metric, opts = {}) {
     const ref = (opts.ref ? " ref" : "") + (opts.top ? " top" : "");
     const rand = opts.rand != null ? `<span class="rand" style="left:${pct(opts.rand, metric)}%"></span>` : "";
-    return `<div class="hbar${ref}"><span class="name">${esc(name)}</span>` +
+    return `<div class="hbar${ref}"${opts.mem ? " " + memStyle(opts.mem) : ""}><span class="name">${esc(name)}</span>` +
       `<span class="track"><span class="fill" data-w="${pct(value, metric)}"></span>${rand}</span>` +
       `<span class="val">${fmt(value, metric.decimals)}</span></div>`;
   }
@@ -132,36 +136,35 @@
     const m = lb.metrics.PSA;
     const order = [...lb.memory_systems].sort((a, b) => ov[b].PSA.mean - ov[a].PSA.mean);
     const host = $("#preview-bars");
-    host.innerHTML = order.map((c, i) => hbar(c, ov[c].PSA.mean, m, { top: i === 0, rand: lb.random_selection_psa })).join("") +
-      lb.reference_conditions.map((c) => hbar(c, ov[c].PSA.mean, m, { ref: true, rand: lb.random_selection_psa })).join("");
+    host.innerHTML = order.map((c, i) => hbar(c, ov[c].PSA.mean, m, { top: i === 0, mem: c, rand: lb.random_selection_psa })).join("") +
+      lb.reference_conditions.map((c) => hbar(c, ov[c].PSA.mean, m, { ref: true, mem: c, rand: lb.random_selection_psa })).join("");
     $("#rand-val").textContent = fmt(lb.random_selection_psa, 1);
     growBars($("#preview"));
-    // finding 3: CS / PET
-    const mems = [...order, "No Memory"];   // same order as finding 1
-    // finding 3: one dot per memory, higher is better on both axes: x = PET (right before and after a change),
-    // y = CS (right in both contexts where they differ)
-    const pts = mems.map((c) => ({ c, x: ov[c].PET.mean, y: ov[c].CS.mean }));
-    const W = 460, H = 330, L = 52, R = 18, T = 18, B = 58, MAX = 30;
-    const sx = (v) => L + (v / MAX) * (W - L - R), sy = (v) => H - B - (v / MAX) * (H - T - B);
-    const others = pts.filter((q) => q.c !== "File memory"), fm = pts.find((q) => q.c === "File memory");
-    const xs = others.map((q) => sx(q.x)), ys = others.map((q) => sy(q.y));
-    const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-    $("#cspet-scatter").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="File memory: ${fmt(fm.x, 1)}% right before and after a change, ${fmt(fm.y, 1)}% right in both contexts; the other memories and No Memory at most ${Math.max(...others.map((q) => q.x)).toFixed(1)}% and ${Math.max(...others.map((q) => q.y))}%">` +
-      [0, 10, 20, 30].map((t) => `<line class="g" x1="${L}" x2="${W - R}" y1="${sy(t)}" y2="${sy(t)}"/><text class="t" x="${L - 8}" y="${sy(t) + 4}" text-anchor="end">${t}</text>` +
-        `<text class="t" x="${sx(t)}" y="${H - B + 18}" text-anchor="middle">${t}</text>`).join("") +
-      `<text class="ax" x="${(L + W - R) / 2}" y="${H - 12}" text-anchor="middle">Right before and after a change (%)</text>` +
-      `<text class="ax" transform="translate(14 ${(T + H - B) / 2}) rotate(-90)" text-anchor="middle">Right in both work and personal life (%)</text>` +
-      `<ellipse class="cl" cx="${cx}" cy="${cy}" rx="${(Math.max(...xs) - Math.min(...xs)) / 2 + 16}" ry="${(Math.max(...ys) - Math.min(...ys)) / 2 + 14}"/>` +
-      others.map((q) => `<circle class="${q.c === "No Memory" ? "d ref" : "d"}" cx="${sx(q.x)}" cy="${sy(q.y)}" r="5"><title>${esc(q.c)}: ${fmt(q.x, 1)}, ${fmt(q.y, 1)}</title></circle>`).join("") +
-      `<text class="lb" x="${cx}" y="${cy - 26}" text-anchor="middle">Mem0, MemOS, RAG, No Memory</text>` +
-      `<circle class="d top" cx="${sx(fm.x)}" cy="${sy(fm.y)}" r="8"><title>File memory: ${fmt(fm.x, 1)}, ${fmt(fm.y, 1)}</title></circle>` +
-      `<text class="lb top" x="${sx(fm.x) - 14}" y="${sy(fm.y) + 5}" text-anchor="end">File memory</text></svg>` +
-      `<figcaption>Scores for following preference changes over time and for telling work and personal apart; higher is better. File memory does well on changes over time but drops on context differences.</figcaption>`;
+    // finding 3, as Figure 6 of the paper: difference from No Memory, a dot per backbone and a bar at the average
+    const base = ov["No Memory"], X0 = -18, X1 = 28, W = 400, L = 92, R = 58, T = 46, ROW = 40, H = T + 4 * ROW + 46;
+    const sx = (v) => L + ((v - X0) / (X1 - X0)) * (W - L - R);
+    const signed = (v) => (v < 0 ? "\u2212" : "+") + Math.abs(v).toFixed(1);
+    $("#cspet-diff").innerHTML = [["PET", "Right before and after a change"], ["CS", "Right in both work and personal life"]].map(([mk, title]) =>
+      `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${title}, difference from No Memory in percentage points: ${order.map((c) => `${c} ${signed(ov[c][mk].mean - base[mk].mean)}`).join(", ")}">` +
+      `<text class="ax" x="${sx(0)}" y="16" text-anchor="middle">${title}</text><text class="t" x="${sx(0)}" y="33" text-anchor="middle">No Memory ${fmt(base[mk].mean, 1)}%</text>` +
+      [-10, 0, 10, 20].map((t) => `<line class="${t ? "g" : "z"}" x1="${sx(t)}" x2="${sx(t)}" y1="${T - 4}" y2="${T + 4 * ROW}"/><text class="t" x="${sx(t)}" y="${T + 4 * ROW + 16}" text-anchor="middle">${t < 0 ? "\u2212" + -t : t}</text>`).join("") +
+      order.map((c, i) => { const y = T + i * ROW + ROW / 2, d = ov[c][mk].mean - base[mk].mean;
+        return `<g ${memStyle(c)}><text class="lb" x="${L - 8}" y="${y + 5}" text-anchor="end">${esc(c)}</text>` +
+          lb.models.map((m) => { const v = ov[c][mk].models[m] - base[mk].models[m];
+            if (v < X0 || v > X1) throw new Error(`cspet-diff: ${c} ${m} ${mk} ${v} is off the axis`);
+            return `<circle class="d" cx="${sx(v)}" cy="${y}" r="5"><title>${esc(m)}: ${signed(v)}</title></circle>`; }).join("") +
+          `<rect class="avg" x="${sx(d) - 3}" y="${y - 13}" width="6" height="26"/><text class="v" x="${W - 4}" y="${y + 5}" text-anchor="end">${signed(d)}</text></g>`; }).join("") +
+      `<text class="t" x="${(L + W - R) / 2}" y="${H - 6}" text-anchor="middle">Difference from No Memory (points)</text></svg>`).join("") +
+      `<figcaption>Dots are backbones, and bars are the average.</figcaption>`;
     growBars($("#find-oracle"));
-    // finding 4: PSA per dimension, the mean of the four memory systems; what the reply says, then what the agent does
-    $("#dim-bars").innerHTML = [["What it says", ["Expression Style", "Disclosure"], true], ["What it does", ["Initiative & Autonomy", "Information Flow"], false]]
-      .map(([title, dims, top]) => `<p class="dim-group">${title}</p>` + dims.map((d) => hbar(d, lb.dimension_psa_mean[d], m, { top })).join("")).join("");
-    growBars($("#find-dims"));
+    // finding 4, as Figure 7 of the paper: PSA per dimension, one column per memory
+    const cols = ["No Memory", "Mem0", "MemOS", "RAG", "File memory"], TOP = 75;
+    $("#dim-cols").innerHTML = `<p class="mem-key">${cols.map((c) => `<span ${memStyle(c)}><i></i>${esc(c)}</span>`).join("")}</p><div class="dcols">` +
+      [["What it says", ["Expression Style", "Disclosure"]], ["What it does", ["Initiative & Autonomy", "Information Flow"]]].map(([title, dims]) =>
+        `<div class="dhalf"><p class="dim-group">${title}</p><div class="dpair">` + dims.map((d) => `<div class="dcol"><div class="dbars">` +
+          cols.map((c) => { const v = lb.views[d][c].PSA.mean;
+            return `<span ${memStyle(c)} title="${esc(c)}: ${fmt(v, 1)}"><b>${Math.round(v)}</b><i style="height:${(v / TOP) * 100}%"></i></span>`; }).join("") +
+          `</div><p>${esc(d)}</p></div>`).join("") + `</div></div>`).join("") + `</div>`;
   }
 
   function initRecall() {
@@ -169,13 +172,15 @@
     // "cannot judge" left out of the denominator): preference in the right context, preference with the context mixed up, past events
     // only, nothing relevant
     const rows = [["File memory", 44, 24, 20, 23], ["Mem0", 1, 1, 66, 44], ["MemOS", 3, 0, 62, 47], ["RAG", 3, 1, 80, 26]];
+    // as Figure 3 of the paper: preference to the left of the axis, no preference to the right
+    const LEFT = 64, RIGHT = 100;
     $("#recall-stacks").innerHTML = rows.map(([name, pref, other, events, none]) => {
-      const tot = pref + other + events + none, w = (v) => `${(v / tot) * 100}%`, pc = (v) => `${Math.round((v / tot) * 100)}%`;
-      return `<div class="stack-row${name === "File memory" ? " top" : ""}"><b>${esc(name)}</b>` +
-        `<span class="stack" role="img" aria-label="${esc(name)}: preference ${pc(pref + other)}, of which ${pc(other)} mix up the context, past events only ${pc(events)}">` +
-        `<span class="k-pref" style="width:${w(pref)}"></span><span class="k-rest" style="width:${w(other)}"></span>` +
-        `<span class="k-event" style="width:${w(events)}"></span></span>` +
-        `<span class="stack-v"><b>${pc(pref + other)}</b> preference</span><span class="stack-v">${pc(events)} past events</span></div>`;
+      const tot = pref + other + events + none, p = (v) => (v / tot) * 100, pc = (v) => Math.round(p(v)) + "%";
+      const seg = (cls, v, side, show) => `<span class="${cls}" style="width:${(p(v) / side) * 100}%">${show ? pc(v) : ""}</span>`;
+      const big = p(pref + other) > 20;
+      return `<div class="rrow" role="img" aria-label="${esc(name)}: contains the preference ${pc(pref + other)}, of which ${pc(other)} mix up the context; past events only ${pc(events)}; nothing relevant ${pc(none)}"><b>${esc(name)}</b>` +
+        `<span class="rside l">${big ? "" : `<em>${pc(pref + other)}</em>`}${seg("k-pref", pref, LEFT, big)}${seg("k-rest", other, LEFT, big)}</span>` +
+        `<span class="rside r">${seg("k-event", events, RIGHT, true)}${seg("k-none", none, RIGHT, true)}</span></div>`;
     }).join("");
   }
 
@@ -292,9 +297,10 @@
     }
     for (const m of lb.models) if (!lb.model_info[m]?.logo || !lb.model_info[m]?.company) throw new Error(`leaderboard.json: model_info has no logo or company for ${m}`);
     const modelTag = (m) => `<span class="mtag"><img src="${esc(lb.model_info[m].logo)}" alt="${esc(lb.model_info[m].company)}" title="${esc(lb.model_info[m].company)}">${esc(m)}</span>`;
-    const tagOf = (key) => { const [c, m] = key.split("|"); return m ? `<span>${esc(c)} ·</span>${modelTag(m)}` : esc(c); };
+    const tagOf = (key) => { const [c, m] = key.split("|"); return !c ? `${modelTag(m)}<span>· average</span>` : m ? `<span>${esc(c)} ·</span>${modelTag(m)}` : esc(c); };
     const st = {
       view: location.hash === "#by-user" ? BY_USER : [...views, BY_USER].includes(store.get("lb.view")) ? store.get("lb.view") : "Overall",
+      rank: store.get("lb.rank") === "model" ? "model" : "memory",
       metric: "PSA",
       userMetric: lb.by_user_metrics.includes(store.get("lb.userMetric")) ? store.get("lb.userMetric") : "PSA",
       open: new Set(),
@@ -304,10 +310,12 @@
     const keyOf = (c, m) => (m ? `${c}|${m}` : c);
     const valueOf = (key, metric) => {
       const [c, m] = key.split("|");
+      if (!c) return lb.model_means[st.view][m][metric];   // a model's average over the four memory systems
       const e = lb.views[st.view][c][metric];
       return m ? e.models[m] : e.mean;
     };
-    const labelOf = (key) => key.replace("|", " · ");
+    const labelOf = (key) => key.split("|").filter(Boolean).join(" · ");
+    const styleOf = (key) => { const c = key.split("|")[0]; return c ? memStyle(c) : ""; };
 
     const viewSeg = $("#view-seg");
     viewSeg.innerHTML = [...views, BY_USER].map((v) => `<button type="button" data-v="${esc(v)}">${esc(v)}</button>`).join("");
@@ -315,6 +323,12 @@
       const b = e.target.closest("button"); if (!b) return;
       st.view = b.dataset.v;
       if (st.view !== BY_USER && !lb.views_metrics[st.view].includes(st.metric)) st.metric = "PSA";
+      render();
+    });
+    const rankSeg = $("#rank-seg");
+    rankSeg.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      st.rank = b.dataset.r;
       render();
     });
     const buSeg = $("#bu-metric-seg");
@@ -337,21 +351,35 @@
       const e = lb.views[st.view][c];
       const rand = (mk) => (st.view === "Overall" && mk === "PSA" ? lb.random_selection_psa : null);
       const expanded = st.open.has(c);
-      let h = `<tr class="sys ${cls}" data-c="${esc(c)}" aria-expanded="${expanded}">` +
+      let h = `<tr class="sys ${cls}" ${memStyle(c)} data-c="${esc(c)}" aria-expanded="${expanded}">` +
         `<td class="pin-col">${pinBtn(c)}</td><td class="name"><span class="swatch"></span>${esc(c)}<span class="chev">${ICON.chev}</span></td>` +
         metrics.map((mk) => cell(e[mk].mean, mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
       if (expanded) {
         lb.models.forEach((m) => {
-          h += `<tr class="model ${cls}"><td class="pin-col">${pinBtn(keyOf(c, m))}</td><td class="name">${modelTag(m)}</td>` +
+          h += `<tr class="model ${cls}" ${memStyle(c)}><td class="pin-col">${pinBtn(keyOf(c, m))}</td><td class="name">${modelTag(m)}</td>` +
             metrics.map((mk) => cell(e[mk].models[m], mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
         });
       }
       return h;
     };
 
+    // "Rank by model": a row is a backbone averaged over the four memory systems, and opens to each of them
+    const modelRowHTML = (m, cls) => {
+      const metrics = lb.views_metrics[st.view], key = keyOf("", m), expanded = st.open.has(key);
+      const rand = (mk) => (st.view === "Overall" && mk === "PSA" ? lb.random_selection_psa : null);
+      let h = `<tr class="sys ${cls}" data-c="${esc(key)}" aria-expanded="${expanded}"><td class="pin-col">${pinBtn(key)}</td>` +
+        `<td class="name">${modelTag(m)}<span class="chev">${ICON.chev}</span></td>` +
+        metrics.map((mk) => cell(valueOf(key, mk), mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
+      if (expanded) [...lb.memory_systems].sort((a, b) => valueOf(keyOf(b, m), st.metric) - valueOf(keyOf(a, m), st.metric)).forEach((c) => {
+        h += `<tr class="model" ${memStyle(c)}><td class="pin-col">${pinBtn(keyOf(c, m))}</td><td class="name"><span class="swatch"></span>${esc(c)}</td>` +
+          metrics.map((mk) => cell(valueOf(keyOf(c, m), mk), mk, mk === st.metric, rand(mk))).join("") + `</tr>`;
+      });
+      return h;
+    };
+
     function renderCompare() {
       const box = $("#compare");
-      const pins = [...st.pins].filter((k) => lb.views[st.view][k.split("|")[0]]);
+      const pins = [...st.pins].filter((k) => k.startsWith("|") ? lb.model_means[st.view][k.slice(1)] : lb.views[st.view][k.split("|")[0]]);
       box.classList.toggle("show", pins.length > 0);
       if (!pins.length) return;
       $("#compare-grid").innerHTML = lb.views_metrics[st.view].map((mk) => {
@@ -359,7 +387,7 @@
         return `<div><h4>${mk}</h4>` + pins.map((k) => {
           const v = valueOf(k, mk);
           const ref = lb.reference_conditions.includes(k.split("|")[0]) ? " ref" : "";
-          return `<div class="cbar${ref}"><span class="lbl">${tagOf(k)}</span><span class="track"><span class="fill" style="width:${pct(v, m)}%"></span></span><span class="v">${fmt(v, m.decimals)}</span></div>`;
+          return `<div class="cbar${ref}" ${styleOf(k)}><span class="lbl">${tagOf(k)}</span><span class="track"><span class="fill" style="width:${pct(v, m)}%"></span></span><span class="v">${fmt(v, m.decimals)}</span></div>`;
         }).join("") + `</div>`;
       }).join("");
     }
@@ -372,7 +400,7 @@
       const val = (c, u) => (u ? lb.by_user[c][mk][`User ${u.id}`] : lb.views.Overall[c][mk].mean);
       const best = cols.map((u) => Math.max(...lb.memory_systems.map((c) => val(c, u))));
       const sorted = [...lb.memory_systems].sort((a, b) => val(b, null) - val(a, null));
-      const row = (c, ref) => `<tr class="bu${ref ? " ref" : ""}"><td class="name">${esc(c)}</td>` + cols.map((u, i) => {
+      const row = (c, ref) => `<tr class="bu${ref ? " ref" : ""}" ${memStyle(c)}><td class="name">${esc(c)}</td>` + cols.map((u, i) => {
         const v = val(c, u), top = !ref && v === best[i];
         return `<td class="${u ? "" : "avg"}${top ? " best" : ""}"><div class="cell"><span class="num">${fmt(v, m.decimals)}</span>` +
           (top ? `<span class="sr">, highest${u ? ` for User ${u.id}` : " average"}</span>` : "") +
@@ -390,10 +418,12 @@
     }
 
     function render() {
-      store.set("lb.view", st.view); store.set("lb.metric", st.metric); store.set("lb.userMetric", st.userMetric); store.set("lb.pins", [...st.pins]);
+      store.set("lb.view", st.view); store.set("lb.rank", st.rank); store.set("lb.metric", st.metric); store.set("lb.userMetric", st.userMetric); store.set("lb.pins", [...st.pins]);
       $$("button", viewSeg).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === st.view)));
       const byUser = st.view === BY_USER;
-      $("#lb-lead").hidden = byUser; $("#bu-lead").hidden = !byUser; buSeg.hidden = !byUser;
+      const byModel = !byUser && st.rank === "model";
+      $$("button", rankSeg).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.r === st.rank)));
+      rankSeg.hidden = byUser; $("#bm-lead").hidden = !byModel; $("#lb-lead").hidden = byUser || byModel; $("#bu-lead").hidden = !byUser; buSeg.hidden = !byUser;
       if (byUser !== (location.hash === "#by-user")) history.replaceState(null, "", byUser ? "#by-user" : location.pathname + location.search);
       if (byUser) {
         $$("button", buSeg).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === st.userMetric)));
@@ -404,16 +434,17 @@
         return;
       }
       const metrics = lb.views_metrics[st.view];
-      const sorted = [...lb.memory_systems].sort((a, b) => lb.views[st.view][b][st.metric].mean - lb.views[st.view][a][st.metric].mean);
+      const rows = byModel
+        ? [...lb.models].sort((a, b) => valueOf(`|${b}`, st.metric) - valueOf(`|${a}`, st.metric)).map((m, i) => modelRowHTML(m, i === 0 ? "top" : "")).join("")
+        : [...lb.memory_systems].sort((a, b) => valueOf(b, st.metric) - valueOf(a, st.metric)).map((c, i) => rowHTML(c, i === 0 ? "top" : "")).join("") +
+          `<tr class="ref-sep"><td colspan="${metrics.length + 2}">Reference</td></tr>` + lb.reference_conditions.map((c) => rowHTML(c, "ref")).join("");
       $("#lb-table").innerHTML =
         `<colgroup><col class="pin-col"><col class="name-col">${metrics.map(() => "<col>").join("")}</colgroup>` +
-        `<thead><tr><th class="pin-col"><span class="sr">Pin</span></th><th class="name-col">Memory</th>` +
+        `<thead><tr><th class="pin-col"><span class="sr">Pin</span></th><th class="name-col">${byModel ? "Model" : "Memory"}</th>` +
         metrics.map((mk) => { const md = lb.metrics[mk];   // click sorts by the column; hover or focus shows what it measures
           return `<th class="m${mk === st.metric ? " sel" : ""}" data-m="${mk}" scope="col" tabindex="0">${mk}` +
             `<span class="tip" role="tooltip"><img src="assets/metric_${mk.toLowerCase()}.jpg" alt=""><b>${esc(md.name)} (${mk}, ${esc(md.unit)})</b><span>${esc(md.definition)}</span></span></th>`; }).join("") + `</tr></thead><tbody>` +
-        sorted.map((c, i) => rowHTML(c, i === 0 ? "top" : "")).join("") +
-        `<tr class="ref-sep"><td colspan="${metrics.length + 2}">Reference</td></tr>` +
-        lb.reference_conditions.map((c) => rowHTML(c, "ref")).join("") + `</tbody>`;
+        rows + `</tbody>`;
       $("#lb-notes-rand").style.display = st.view === "Overall" && metrics.includes("PSA") ? "" : "none";
       $("#lb-notes-dim").style.display = st.view === "Overall" ? "none" : "";
       $("#rand-val").textContent = fmt(lb.random_selection_psa, 1);
